@@ -1,8 +1,10 @@
-# Яндекс Музыка Mod · AutoUpdate
+# AutoUpdate для YandexMusicBetaMod · форк veg0s3
 
-Неофициальный форк [Stephanzion/YandexMusicBetaMod](https://github.com/Stephanzion/YandexMusicBetaMod) для Windows x64. Базовая версия клиента — **5.132.0**. Мод проверяет стабильный канал Яндекс Музыки и локально готовит новую версию с теми же изменениями.
+**Автор оригинального мода [YandexMusicBetaMod](https://github.com/Stephanzion/YandexMusicBetaMod/) — [Stephanzion](https://github.com/Stephanzion).**
 
-**[Скачать MSI для Windows x64](https://github.com/veg0s3/YandexMusicBetaMod-AutoUpdate/releases/latest/download/MusicMod-5.132.0-AutoUpdate-x64.msi)** · [Сборка из исходников](BUILD-WINDOWS.md) · [Исходный проект](README-UPSTREAM.md)
+Я, [veg0s3](https://github.com/veg0s3), сделал этот неофициальный форк и добавил автообновление клиента, откат к предыдущей версии и установщик MSI для Windows x64.
+
+**[Скачать MSI для Windows x64](https://github.com/veg0s3/YandexMusicBetaMod-AutoUpdate/releases/latest/download/MusicMod-5.132.0-AutoUpdate-x64.msi)** · [Сборка из исходников](BUILD-WINDOWS.md) · [Оригинал на GitHub](https://github.com/Stephanzion/YandexMusicBetaMod/)
 
 ## Установка
 
