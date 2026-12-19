@@ -66,7 +66,7 @@ export async function processBuild(build: AppBuild) {
   const appAsarPath = path.resolve(path.join(extractDir, "resources", "app.asar"));
   const appIconPath = path.resolve(path.join(extractDir, "resources", "assets", "icon.ico"));
 
-  if (appAsarPath) {
+  if (fs.existsSync(appAsarPath)) {
     logProgress(`✔️   Found app.asar`);
   } else {
     logProgress(`❌ app.asar was not found inside the extracted installer for ${build.version}`);
@@ -141,6 +141,18 @@ export async function processBuild(build: AppBuild) {
   packageJsonContents.dependencies = packageJsonContents.dependencies || {};
   packageJsonContents.devDependencies = packageJsonContents.devDependencies || {};
 
+  // This private package ships in the desktop ASAR and is unavailable on npm.
+  // Use the untouched source tree so installation can replace mod/node_modules.
+  const certificatePackage = "@yandex-music-int/electron-certificate-verification";
+  if (packageJsonContents.dependencies[certificatePackage]) {
+    const bundledPath = path.join(buildSourceDir, "node_modules", certificatePackage);
+    if (!fs.existsSync(path.join(bundledPath, "package.json"))) {
+      throw new Error(`Missing ${certificatePackage} in Yandex Music ${build.version}`);
+    }
+    const relativePath = path.relative(buildModdedDir, bundledPath).split(path.sep).join("/");
+    packageJsonContents.dependencies[certificatePackage] = `file:${relativePath}`;
+  }
+
   const bannedDependencies = ["@yandex-chats/signer"];
   packageJsonContents.dependencies = Object.fromEntries(
     Object.entries(packageJsonContents.dependencies).filter(([key]) => !bannedDependencies.includes(key)),
@@ -155,7 +167,7 @@ export async function processBuild(build: AppBuild) {
     productName: "Яндекс Музыка",
     win: {
       icon: "assets/icon.ico",
-      requestedExecutionLevel: "requireAdministrator",
+      requestedExecutionLevel: "asInvoker",
     },
     mac: {
       icon: "assets/icon.icns",
@@ -165,6 +177,7 @@ export async function processBuild(build: AppBuild) {
     linux: {
       icon: "assets/icon.png",
     },
+    asarUnpack: ["node_modules/ffmpeg-static/ffmpeg.exe"],
     extraResources: [
       {
         from: "assets/",
@@ -196,156 +209,7 @@ export async function processBuild(build: AppBuild) {
 
   let indexJsContents = fs.readFileSync(staticFiles.indexJs, "utf8");
 
-  indexJsContents =
-    `
-    const yandexMusicMod_fs = require("fs");
-    const yandexMusicMod_path = require("path");
-    const yandexMusicMod_electron = require("electron");
-    const yandexMusicMod_appFolder = yandexMusicMod_electron.app.getPath("userData");
-    const yandexMusicMod_settingsFilePath = yandexMusicMod_path.join(yandexMusicMod_appFolder, "mod_settings.json");
-    let enableSystemToolbar = false;
-    try {
-      enableSystemToolbar = JSON.parse(yandexMusicMod_fs.readFileSync(yandexMusicMod_settingsFilePath, "utf8"))["devtools/systemToolbar"];
-    } catch (e) {}\n\n` + indexJsContents;
-
-  if (/constructor\(\)\s+{\s+this\.logger = new Logger\("UpdateLogger"\)/g.test(indexJsContents)) {
-    indexJsContents = indexJsContents.replace(
-      /constructor\(\)\s+{\s+this\.logger = new Logger\("UpdateLogger"\)/g,
-      "constructor() { return \n",
-    );
-  } else {
-    logProgress(`❌ Updater class is not found in index.js`);
-    return;
-  }
-
-  if (/minWidth:\s768/g.test(indexJsContents)) {
-    indexJsContents = indexJsContents.replace(/minWidth:\s768/g, "minWidth: 360");
-  } else {
-    logProgress(`❌ "minWidth: 768" is not found in index.js`);
-    return;
-  }
-
-  if (/minHeight:\s650/g.test(indexJsContents)) {
-    indexJsContents = indexJsContents.replace(/minHeight:\s650/g, "minHeight: 550");
-  } else {
-    logProgress(`❌ "minHeight: 650" is not found in index.js`);
-    return;
-  }
-
-  if (/titleBarStyle:\s"hidden"/g.test(indexJsContents)) {
-    indexJsContents = indexJsContents.replace(
-      /titleBarStyle:\s"hidden"/g,
-      "titleBarStyle: !enableSystemToolbar ? 'hidden' : 'default'",
-    );
-  } else {
-    logProgress(`❌ "titleBarStyle: 'hidden'" is not found in index.js`);
-    return;
-  }
-
-  if (/const window = new electron.BrowserWindow\({\s+show: false/g.test(indexJsContents)) {
-    indexJsContents = indexJsContents.replace(
-      /const window = new electron.BrowserWindow\({\s+show: false/g,
-      "const window = new electron.BrowserWindow({\n show: true",
-    );
-  } else {
-    logProgress(`❌ "const window = new electron.BrowserWindow({ show: false" is not found in index.js`);
-    return;
-  }
-
-  if (/const webPreferences = {/g.test(indexJsContents)) {
-    indexJsContents = indexJsContents.replace(
-      /const webPreferences = {/g,
-      "const webPreferences = {\n devTools: true, \n",
-    );
-  } else {
-    logProgress(`❌ "const webPreferences = {" is not found in index.js`);
-    return;
-  }
-
-  if (/webSecurity: true/g.test(indexJsContents)) {
-    indexJsContents = indexJsContents.replace(/webSecurity: true/g, "webSecurity: false \n");
-  } else {
-    logProgress(`❌ "webSecurity: true" is not found in index.js`);
-    return;
-  }
-
-  // Автоматически открывать devtools при запуске приложения
-  if (/return window/g.test(indexJsContents)) {
-    if (process.env.AUTO_OPEN_DEVTOOLS?.toLowerCase() === "true")
-      indexJsContents = indexJsContents.replace(
-        /return window/g,
-        "window.webContents.openDevTools();\n" + "return window",
-      );
-  } else {
-    logProgress(`❌ "return window" is not found in index.js`);
-    return;
-  }
-
-  if (/window.once\("ready-to-show", \(\) => {/g.test(indexJsContents)) {
-    indexJsContents = indexJsContents.replace(
-      /window.once\("ready-to-show", \(\) => {/g,
-      'window.once("ready-to-show", () => {' +
-        `
-           // Register Ctrl+Shift+I to open DevTools
-            electron.globalShortcut.register("CommandOrControl+Shift+I", () => {
-              const focusedWindow = electron.BrowserWindow.getFocusedWindow();
-              if (focusedWindow) {
-                focusedWindow.webContents.toggleDevTools();
-              }
-            });
-          `,
-    );
-  } else {
-    logProgress(`❌ "window.once("ready-to-show", () => {" is not found in index.js`);
-    return;
-  }
-
-  // Отключить аналитику
-  if (/return window/g.test(indexJsContents)) {
-    const blockedAnalyticsUrls = [
-      "https://yandex.ru/clck/*",
-      "https://mc.yandex.ru/*",
-      "https://api.music.yandex.net/dynamic-pages/trigger/*",
-      "https://api.music.yandex.net/lyric-views",
-      "https://log.strm.yandex.ru/*",
-      "https://api.acquisition-gwe.plus.yandex.net/*",
-      "https://api.events.plus.yandex.net/*",
-      "https://events.plus.yandex.net/*",
-      "https://plus.yandex.net/*",
-      "https://yandex.ru/ads/*",
-      "https://strm.yandex.ru/ping",
-      "https://yandex.ru/an/*",
-    ];
-
-    indexJsContents = indexJsContents.replace(
-      /return window/g,
-      `
-      window.webContents.session.webRequest.onBeforeRequest(
-        {
-          urls: ${JSON.stringify(blockedAnalyticsUrls)},
-        },
-        (details, callback) => {
-          callback({ cancel: true });
-        },
-      );
-
-      window.webContents.session.webRequest.onBeforeSendHeaders(
-      {
-        urls: ["https://api.music.yandex.net/*"],
-      },
-      (details, callback) => {
-        const bannedHeaders = ["x-yandex-music-device", "x-request-id"];
-        bannedHeaders.forEach((header) => {
-          details.requestHeaders[header] = undefined;
-        });
-        callback({ requestHeaders: details.requestHeaders });
-      },
-    );` + "return window",
-    );
-  } else {
-    logProgress(`❌ "return window" is not found in index.js`);
-    return;
-  }
+  indexJsContents = require("./patch-main.cjs")(indexJsContents);
 
   fs.writeFileSync(staticFiles.indexJs, indexJsContents);
 
@@ -439,15 +303,23 @@ export async function processBuild(build: AppBuild) {
 
   await prettifyDirectory(buildModdedDir);
 
+  if (process.platform === "win32") {
+    const packageUpdater = path.join(__projectRoot, "src/updater/package.cjs");
+    await $`node ${packageUpdater} ${buildModdedDir}`;
+  }
+
   logProgress(`✔️   Done`);
 
   logProgress(`🛠️  Build modded app`);
 
-  await $`bun install`.cwd(buildModdedDir);
-
-  // await $`bunx electron .`.cwd(buildModdedDir);
-
-  await $`bunx electron-builder`.cwd(buildModdedDir);
+  if (process.platform === "win32" && process.env.YM_USE_NPM === "1") {
+    // Keep Bun for compilation when its Windows package installer fails with EBADF.
+    await $`npm install --install-links --no-audit --no-fund`.cwd(buildModdedDir);
+    await $`npx --yes electron-builder@26.0.12 --win nsis --x64`.cwd(buildModdedDir);
+  } else {
+    await $`bun install`.cwd(buildModdedDir);
+    await $`bunx electron-builder`.cwd(buildModdedDir);
+  }
 
   logProgress(`✔️   Done`);
 

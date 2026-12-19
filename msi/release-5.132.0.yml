@@ -1,0 +1,10 @@
+version: 5.132.0
+files:
+  - url: Yandex_Music_x64_5.132.0.exe
+    sha512: >-
+      /QrFA+Rr8liHjhVWij/43RtJy4ywmingbOC1BdpIX8IZHaQKoKP2IjjH81iEsqwb2HqlP3e6RtkiDoL9wca8Tw==
+    size: 108904544
+path: Yandex_Music_x64_5.132.0.exe
+sha512: >-
+  /QrFA+Rr8liHjhVWij/43RtJy4ywmingbOC1BdpIX8IZHaQKoKP2IjjH81iEsqwb2HqlP3e6RtkiDoL9wca8Tw==
+releaseDate: '2026-12-16T09:19:18.757Z'
